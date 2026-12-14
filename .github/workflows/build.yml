@@ -1,0 +1,21 @@
+name: Build Skript QuickDrop
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Compiler le .exe
+        run: cargo build --release
+      - name: Sauvegarder Skript QuickDrop
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-Windows
+          path: target/release/skript-quickdrop.exe
