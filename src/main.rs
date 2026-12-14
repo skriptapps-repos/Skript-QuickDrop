@@ -171,7 +171,7 @@ async fn mobile_page() -> Html<&'static str> {
     Html(MOBILE_HTML)
 }
 
-const DESKTOP_HTML: &str = r#"<!doctype html>
+const DESKTOP_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
@@ -344,9 +344,9 @@ const DESKTOP_HTML: &str = r#"<!doctype html>
   setTimeout(() => document.getElementById('splash').classList.add('out'), 750);
 </script>
 </body>
-</html>"#;
+</html>"##;
 
-const MOBILE_HTML: &str = r#"<!doctype html>
+const MOBILE_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
@@ -391,6 +391,6 @@ const MOBILE_HTML: &str = r#"<!doctype html>
   }
 </script>
 </body>
-</html>"#;
+</html>"##;
 
-const MOBILE_SUCCESS_HTML: &str = r#"<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;height:100vh;display:grid;place-items:center;text-align:center;font-family:system-ui,sans-serif;background:#12131c;color:#4ade80;padding:20px}a{display:inline-block;margin-top:18px;padding:12px 24px;border-radius:12px;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;text-decoration:none;font-weight:700}</style></head><body><div><h1>✅ Fichier reçu sur le PC !</h1><a href="/">Envoyer d'autres fichiers</a></div></body></html>"#;
+const MOBILE_SUCCESS_HTML: &str = r##"<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;height:100vh;display:grid;place-items:center;text-align:center;font-family:system-ui,sans-serif;background:#12131c;color:#4ade80;padding:20px}a{display:inline-block;margin-top:18px;padding:12px 24px;border-radius:12px;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;text-decoration:none;font-weight:700}</style></head><body><div><h1>✅ Fichier reçu sur le PC !</h1><a href="/">Envoyer d'autres fichiers</a></div></body></html>"##;
