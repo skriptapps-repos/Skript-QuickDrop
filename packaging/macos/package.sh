@@ -2,10 +2,10 @@
 # Crée la version portable (.zip contenant le .app) et l'installateur (.pkg).
 # Usage : package.sh <binaire-universel> <dossier-de-sortie>
 set -euo pipefail
-BIN="$(realpath "$1")"; OUT="$(realpath -m "$2")"
+mkdir -p "$2"
+BIN="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; OUT="$(cd "$2" && pwd)"
 VERSION="1.1.0"
 WORK="$(mktemp -d)"
-mkdir -p "$OUT"
 
 APP="$WORK/Skript QuickDrop.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

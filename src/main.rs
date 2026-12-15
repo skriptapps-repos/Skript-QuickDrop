@@ -1015,6 +1015,22 @@ fn drag_handler(
     }
 }
 
+/// Windows distingue l'icône de la fenêtre de celle de la barre des tâches : on définit les deux.
+trait TaskbarIcon {
+    fn with_taskbar_icon_compat(self) -> Self;
+}
+impl TaskbarIcon for WindowBuilder {
+    #[cfg(windows)]
+    fn with_taskbar_icon_compat(self) -> Self {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        self.with_taskbar_icon(Icon::from_rgba(icon::icon_rgba(256), 256, 256).ok())
+    }
+    #[cfg(not(windows))]
+    fn with_taskbar_icon_compat(self) -> Self {
+        self
+    }
+}
+
 fn main() {
     // Utilisé par la compilation pour générer les icônes macOS et Linux
     let args: Vec<String> = std::env::args().collect();
@@ -1113,6 +1129,7 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title(format!("Skript QuickDrop v{VERSION}"))
         .with_window_icon(Icon::from_rgba(rgba.clone(), 64, 64).ok())
+        .with_taskbar_icon_compat()
         .with_inner_size(tao::dpi::LogicalSize::new(640.0, 820.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(440.0, 640.0))
         .build(&event_loop)
