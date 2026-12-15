@@ -1,0 +1,102 @@
+name: Build Skript QuickDrop
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows (portable + setup)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Compiler le .exe
+        run: cargo build --release
+      - name: Préparer les versions Windows
+        shell: pwsh
+        run: |
+          $out = "dist"; New-Item -ItemType Directory $out | Out-Null
+          $exe = (Resolve-Path "target/release/skript-quickdrop.exe").Path
+          $ico = (Get-ChildItem target/release/build -Recurse -Filter icon.ico | Select-Object -First 1).FullName
+
+          # Portable : exe + marqueur (réglages dans le dossier data)
+          $p = "$out/Skript-QuickDrop-1.1.0-windows-portable"
+          New-Item -ItemType Directory $p | Out-Null
+          Copy-Item $exe "$p/skript-quickdrop.exe"
+          "Ce fichier active le mode portable : les réglages sont enregistrés dans le dossier data." | Set-Content "$p/portable.txt"
+          Compress-Archive -Path $p -DestinationPath "$out/Skript-QuickDrop-1.1.0-windows-portable.zip"
+          Remove-Item $p -Recurse
+
+          # Setup : installateur NSIS
+          choco install nsis -y --no-progress
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DAPP_EXE=$exe" "/DAPP_ICO=$ico" "/DOUT_FILE=$((Resolve-Path $out).Path)\Skript-QuickDrop-1.1.0-windows-setup.exe" packaging/windows/installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis a échoué" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-Windows-portable
+          path: dist/*portable.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-Windows-setup
+          path: dist/*setup.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS (portable + setup)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Compiler (Apple Silicon + Intel)
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p target/universal
+          lipo -create -output target/universal/skript-quickdrop \
+            target/aarch64-apple-darwin/release/skript-quickdrop \
+            target/x86_64-apple-darwin/release/skript-quickdrop
+      - name: Préparer les versions macOS
+        run: bash packaging/macos/package.sh target/universal/skript-quickdrop dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-macOS-portable
+          path: dist/*portable.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-macOS-setup
+          path: dist/*setup.pkg
+          if-no-files-found: error
+
+  linux:
+    name: Linux (portable + setup)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+      - name: Installer Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Compiler
+        run: cargo build --release
+      - name: Préparer les versions Linux
+        run: bash packaging/linux/package.sh target/release/skript-quickdrop dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-Linux-portable
+          path: dist/*portable.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skript-QuickDrop-v1.1.0-Linux-setup
+          path: dist/*setup.deb
+          if-no-files-found: error
