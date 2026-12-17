@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod icon;
+mod radar;
 
 use axum::{
     body::Body,
@@ -43,9 +45,11 @@ use tray_icon::{
 };
 use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
-const VERSION: &str = "1.1.0";
+const VERSION: &str = "1.2.0";
 const PORT: u16 = 8420;
-const BUG_URL: &str = "https://skript-apps.vercel.app";
+const BUG_URL: &str = "https://skript-apps.vercel.app/bug?app=skript-quickdrop";
+const DOWNLOAD_URL: &str = "https://skript-apps.vercel.app/changelogs?app=skript-quickdrop";
+const MAX_TEXT: usize = 5000;
 const MAX_UPLOAD: u64 = 10 * 1024 * 1024 * 1024;
 
 // ───────────────────────────── Données ─────────────────────────────
@@ -477,6 +481,7 @@ fn snapshot(state: &AppState, local: bool) -> Value {
             })
             .unwrap_or_default();
         data["url"] = json!(url);
+        data["account"] = json!(account::email(&state.config_dir));
         data["qr"] = json!(qr);
         data["folder"] = json!(state.download_dir().to_string_lossy());
         data["config_dir"] = json!(state.config_dir.to_string_lossy());
@@ -627,8 +632,11 @@ async fn upload_text(
     State(state): State<Shared>,
     Extension(client): Extension<Client>,
     Json(payload): Json<TextPayload>,
-) -> impl IntoResponse {
+) -> Response {
     let text = payload.text.trim().to_string();
+    if text.chars().count() > MAX_TEXT {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "Message limité à 5 000 caractères").into_response();
+    }
     if !text.is_empty() {
         let direction = if client.local { "to_phone" } else { "to_pc" };
         if !client.local && state.settings().auto_copy {
@@ -638,7 +646,7 @@ async fn upload_text(
         let size = text.len() as u64;
         state.add_item(direction, "text", text, size, None);
     }
-    Json(json!({ "ok": true }))
+    Json(json!({ "ok": true })).into_response()
 }
 
 async fn file_response(path: &Path, name: &str) -> Response {
@@ -774,6 +782,8 @@ async fn open_link(State(state): State<Shared>, Json(link): Json<OpenLink>) -> i
     let url = match link.target.as_str() {
         "server" => server_url(&state),
         "bug" => BUG_URL.to_string(),
+        "download" => DOWNLOAD_URL.to_string(),
+        "connect" => "https://skript-apps.vercel.app/connecter?app=skript-quickdrop".to_string(),
         _ => return StatusCode::BAD_REQUEST,
     };
     match open::that_detached(url) {
@@ -894,6 +904,41 @@ async fn clear_items(State(state): State<Shared>) -> impl IntoResponse {
     StatusCode::NO_CONTENT
 }
 
+#[derive(Deserialize)]
+struct Code {
+    code: String,
+}
+
+async fn login(State(state): State<Shared>, Json(c): Json<Code>) -> Response {
+    match account::login(&state.config_dir, c.code.trim()).await {
+        Ok(()) => {
+            state.changed();
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    }
+}
+
+async fn logout(State(state): State<Shared>) -> impl IntoResponse {
+    account::logout(&state.config_dir);
+    state.changed();
+    StatusCode::NO_CONTENT
+}
+
+async fn read_warnings(State(state): State<Shared>) -> Response {
+    match account::warnings(&state.config_dir, None).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_GATEWAY, e).into_response(),
+    }
+}
+
+async fn write_warning(State(state): State<Shared>, Json(change): Json<serde_json::Value>) -> Response {
+    match account::warnings(&state.config_dir, Some(change)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    }
+}
+
 fn router(state: Shared) -> Router {
     let desktop = Router::new()
         .route("/desktop", get(desktop_page))
@@ -908,8 +953,12 @@ fn router(state: Shared) -> Router {
         .route("/api/reset-dir", post(reset_dir))
         .route("/api/clear", post(clear_items))
         .route("/api/open-link", post(open_link))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/warnings", get(read_warnings).post(write_warning))
         .route("/api/paste-clipboard", post(paste_clipboard))
         .route("/api/show", post(show_app))
+        .merge(radar::desktop_routes())
         .route_layer(middleware::from_fn(local_only));
 
     Router::new()
@@ -920,6 +969,7 @@ fn router(state: Shared) -> Router {
         .route("/download/:id", get(download_pc_file))
         .route("/download-all", get(download_all))
         .merge(desktop)
+        .merge(radar::routes())
         // marge de 10 Mo pour l'enveloppe multipart
         .layer(DefaultBodyLimit::max((MAX_UPLOAD + 10 * 1024 * 1024) as usize))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -1099,6 +1149,11 @@ fn main() {
         }
     });
     let mdns = start_mdns();
+    let account_state = state.clone();
+    runtime.spawn(async move {
+        account::refresh(&account_state.config_dir).await;
+        account_state.changed();
+    });
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -1271,6 +1326,10 @@ html[data-grad=off] :is(.btn,.seg,.set-tab,.url-pill,.ver-pill,.item,.cl-entry):
 html[data-grad=off] :is(.btn:not(.btn-primary),.seg:not(.on),.set-tab:not(.on),.url-pill,.ver-pill,.item):hover{background-image:none}
 html[data-flat] :is(.btn-primary,.seg.on,.set-tab.on){background-image:none!important;background-color:var(--accent)!important}
 html[data-flat] body{background-image:none}
+#toasts{position:fixed;right:12px;bottom:42px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(340px,90vw)}
+.toast{font:600 13px system-ui;text-align:left;color:#fff;border:0;border-radius:var(--r-ctl);padding:11px 14px;background:#2563eb;box-shadow:var(--shadow);cursor:pointer;overflow-wrap:anywhere;animation:toastIn .28s var(--ease)}
+.toast.success{background:#15803d}.toast.error{background:#c62828}.toast.warning{background:#b45309}
+@keyframes toastIn{from{opacity:0;transform:translateX(30px)}}
 "##;
 
 const COMMON_JS: &str = r##"
@@ -1303,7 +1362,47 @@ function flash(button, label) {
   const old = button.textContent; if (old === label) return;
   button.textContent = label; setTimeout(() => button.textContent = old, 1200);
 }
-const post = (url, body) => fetch(url, { method: 'POST', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+const post = async (url, body) => {
+  try {
+    const res = await fetch(url, { method: 'POST', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    if (!res.ok) toast((await res.text()) || 'Action impossible', 'error');
+    return res;
+  } catch (e) { toast('Connexion impossible', 'error'); throw e; }
+};
+function toast(message, type = 'info', onClick) {
+  let box = $('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); document.body.append(box); }
+  const t = document.createElement('button');
+  t.className = 'toast ' + type;
+  t.textContent = message;
+  t.onclick = () => { t.remove(); onClick && onClick(); };
+  box.append(t);
+  setTimeout(() => t.remove(), onClick ? 15000 : 4500);
+}
+const newer = (a, b) => a.replace(/^v/i, '').localeCompare(b.replace(/^v/i, ''), undefined, { numeric: true }) > 0;
+async function checkUpdate(current) {
+  try {
+    const { version } = await (await fetch('https://skript-apps.vercel.app/api/version/skript-quickdrop')).json();
+    if (version && newer(version, current)) toast(`Version ${version} disponible : cliquer pour la télécharger`, 'warning', () => post('/api/open-link', { target: 'download' }));
+  } catch (_) { /* hors ligne : on réessaiera au prochain lancement */ }
+}
+// Notifications tirées du flux temps réel (PC et mobile)
+window.EventSource = class extends EventSource {
+  constructor(url) {
+    super(url);
+    const desktop = location.pathname === '/desktop';
+    let last = null, lost = false;
+    this.addEventListener('message', e => {
+      const d = JSON.parse(e.data), max = Math.max(last ?? 0, ...d.items.map(i => i.id));
+      if (last === null) { if (desktop) checkUpdate(d.version); }
+      else d.items.filter(i => i.id > last && i.direction === (desktop ? 'to_pc' : 'to_phone'))
+        .forEach(i => toast(i.kind === 'text' ? 'Nouveau message reçu' : `« ${i.name} » reçu (${i.size_str})`, 'success'));
+      last = max;
+    });
+    this.addEventListener('error', () => { if (!lost) toast('Connexion perdue, nouvelle tentative…', 'warning'); lost = true; });
+    this.addEventListener('open', () => { if (lost) toast('Connexion rétablie', 'success'); lost = false; });
+  }
+};
 "##;
 
 const DESKTOP_HTML: &str = r##"<!doctype html>
@@ -1357,7 +1456,7 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
 @media(max-width:520px){.set{grid-template-columns:1fr}.hero{flex-direction:column;text-align:center}}
 </style></head><body>
 
-<div id="splash"><div class="card"><span class="splash-logo"></span><div class="brand-name">Skript QuickDrop</div><div class="muted">Transfert local ultra-rapide, v1.1.0</div><div class="bar"></div></div></div>
+<div id="splash"><div class="card"><span class="splash-logo"></span><div class="brand-name">Skript QuickDrop</div><div class="muted">Transfert local ultra-rapide, v1.2.0</div><div class="bar"></div></div></div>
 <div id="drop"><svg><rect x="2" y="2" rx="22"/></svg><span>Dépose ici pour envoyer au téléphone<br><small>Les dossiers sont compressés en .zip</small></span></div>
 
 <header class="card">
@@ -1365,6 +1464,9 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
   <div><div class="brand-name">Skript QuickDrop</div><div class="muted"><span class="dot"></span><span id="pcName">Connexion…</span></div></div>
   <div class="spacer"></div>
   <button class="btn" onclick="post('/api/open-folder')">📂 Dossier</button>
+  <a class="btn" href="/radar">📡 Radar</a>
+  <button class="btn" id="adminBtn" hidden onclick="$('admin').classList.add('show')">🛡️ Admin</button>
+  <button class="btn" id="accountBtn" onclick="$('account').classList.add('show')">👤 Compte</button>
   <button class="btn" onclick="openNews()">✨ Nouveautés</button>
   <button class="btn" onclick="openSettings()">⚙️ Paramètres</button>
   <button class="btn" onclick="post('/api/open-link', { target: 'bug' })">🐞 Signaler un bug</button>
@@ -1385,20 +1487,38 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
     <button class="btn btn-danger" onclick="post('/api/clear')">🗑️ Vider</button>
   </div>
   <div class="row" style="margin-top:8px;flex-wrap:nowrap">
-    <input type="text" id="pcText" placeholder="Lien ou texte pour le téléphone (ou Ctrl+V d'une image)" onkeydown="if(event.key==='Enter')sendText()">
+    <input type="text" id="pcText" maxlength="5000" placeholder="Lien ou texte pour le téléphone (ou Ctrl+V d'une image)" onkeydown="if(event.key==='Enter')sendText()">
     <button class="btn btn-primary" onclick="sendText()">Envoyer</button>
   </div>
 </section>
 
 <section class="card feed"><div class="row"><b>Activité récente</b><div class="spacer"></div><span class="muted" id="count"></span></div><div id="list"></div></section>
 
-<footer><button class="ver-pill" onclick="openNews()">v1.1.0</button><span class="muted" id="folder"></span></footer>
+<footer><button class="ver-pill" onclick="openNews()">v1.2.0</button><span class="muted" id="folder"></span></footer>
 
 <div class="overlay" id="approve"><div class="card modal">
   <h3>🛡️ Demande de transfert entrant</h3>
   <div><b id="mSender"></b> souhaite t'envoyer <b id="mTotal"></b> :</div>
   <div class="modal-body path" id="mFiles" style="max-height:160px;margin-top:10px"></div>
   <div class="row" style="justify-content:flex-end"><button class="btn btn-danger" onclick="decide(false)">✕ Refuser</button><button class="btn btn-primary" onclick="decide(true)">✓ Accepter et recevoir</button></div>
+</div></div>
+
+<div id="warnings"></div>
+<div class="overlay" id="admin"><div class="card modal">
+  <h3>🛡️ Avertissements <button class="btn" onclick="$('admin').classList.remove('show')">✕</button></h3>
+  <input type="text" id="wTitle" maxlength="120" placeholder="Titre"><textarea id="wDesc" maxlength="1000" rows="3" placeholder="Description"></textarea>
+  <p><select id="wLevel"><option value="medium">Moyen</option><option value="high">Élevé</option><option value="special">Spécial</option></select> Fin : <input type="datetime-local" id="wEnd"></p>
+  <button class="btn btn-primary" onclick="saveWarning()">Enregistrer</button><div id="wList"></div>
+</div></div>
+
+<div class="overlay" id="account"><div class="card modal">
+  <h3>👤 Compte Skript <button class="btn" onclick="$('account').classList.remove('show')">✕</button></h3>
+  <div id="accOut"><p>1. Ouvre le site et génère un code.</p>
+    <button class="btn" onclick="post('/api/open-link', { target: 'connect' })">🌐 Obtenir un code</button>
+    <p>2. Saisis-le ici.</p>
+    <div class="row"><input type="text" id="code" inputmode="numeric" maxlength="6" placeholder="123456" onkeydown="if(event.key==='Enter')signIn()"><button class="btn btn-primary" onclick="signIn()">Se connecter</button></div>
+  </div>
+  <div id="accIn" hidden><p>Connecté : <b id="accEmail"></b></p><button class="btn btn-danger" onclick="post('/api/logout')">Se déconnecter</button></div>
 </div></div>
 
 <div class="overlay" id="news"><div class="card modal">
@@ -1414,8 +1534,47 @@ const LOGO = `<svg viewBox="0 0 512 512"><defs><linearGradient id="lg" x1="0" y1
 document.querySelectorAll('.logo,.splash-logo').forEach(e => e.innerHTML = LOGO);
 let state = null, pendingId = null, tab = 0, listKey = '';
 
+let editing = null;
+const colors = { medium: '#b45309', high: '#c62828', special: '#6d28d9' };
+function el(tag, text, onclick) { const e = document.createElement(tag); e.textContent = text; if (onclick) { e.onclick = onclick; e.className = 'btn'; } return e; }
+async function loadWarnings() {
+  try {
+    const res = await fetch('/api/warnings'); if (!res.ok) return;
+    const d = await res.json(), now = new Date();
+    $('adminBtn').hidden = !d.admin;
+    $('warnings').replaceChildren(...d.warnings.filter(w => new Date(w.starts_at) <= now && new Date(w.ends_at) > now).map(w => {
+      const box = el('div', ''); box.style.cssText = `margin:8px;padding:10px 14px;border-radius:12px;color:#fff;background:${colors[w.level]}`;
+      box.append(el('b', '⚠️ ' + w.title), el('div', w.description)); return box;
+    }));
+    $('wList').replaceChildren(...(d.admin ? d.warnings : []).map(w => {
+      const row = el('p', w.title + ' ');
+      row.append(el('button', 'Modifier', () => {
+        editing = w.id; $('wTitle').value = w.title; $('wDesc').value = w.description; $('wLevel').value = w.level;
+        const t = new Date(w.ends_at); $('wEnd').value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }), el('button', 'Supprimer', async () => { if ((await post('/api/warnings', { delete: w.id })).ok) loadWarnings(); }));
+      return row;
+    }));
+  } catch (_) { /* hors ligne */ }
+}
+async function saveWarning() {
+  if ($('wTitle').value.trim().length < 2 || !$('wEnd').value) return toast('Titre et date de fin obligatoires', 'error');
+  const res = await post('/api/warnings', { id: editing, title: $('wTitle').value.trim(), description: $('wDesc').value.trim(), level: $('wLevel').value, ends_at: new Date($('wEnd').value).toISOString() });
+  if (res.ok) { editing = null; $('wTitle').value = $('wDesc').value = $('wEnd').value = ''; toast('Avertissement enregistré', 'success'); loadWarnings(); }
+}
+loadWarnings();
+setInterval(loadWarnings, 600000);
+
+async function signIn() {
+  const res = await post('/api/login', { code: $('code').value });
+  if (res.ok) { $('code').value = ''; toast('Compte connecté', 'success'); loadWarnings(); }
+}
+
 function render() {
   const s = state.settings;
+  $('accOut').hidden = !!state.account;
+  $('accIn').hidden = !state.account;
+  $('accEmail').textContent = state.account || '';
+  $('accountBtn').textContent = state.account ? '👤 ' + state.account.split('@')[0] : '👤 Compte';
   applyUi(state.ui);
   if (state.os === 'macos') $('pcText').placeholder = "Lien ou texte pour le téléphone (ou ⌘V d'une image)";
   $('pcName').textContent = state.pc_name + ' • Prêt';
@@ -1573,9 +1732,10 @@ textarea{width:100%;margin:10px 0}.item{margin-top:8px}
   <div id="preview" class="muted" style="margin-bottom:10px;word-break:break-all"></div>
   <button class="btn btn-primary wide" id="send">Envoyer vers le PC</button>
   <div class="progress" id="prog"><i id="bar"></i></div><div id="status" role="status"></div></div>
-<div class="card"><b>Envoyer un lien ou un texte</b><textarea id="txt" rows="2" placeholder="Colle un lien ou un message ici…"></textarea><button class="btn btn-primary wide" id="sendTxt">Envoyer au PC</button></div>
+<a class="btn btn-primary" href="/radar">📡 Envoyer / recevoir entre appareils</a>
+<div class="card"><b>Envoyer un lien ou un texte</b><textarea id="txt" maxlength="5000" rows="2" placeholder="Colle un lien ou un message ici…"></textarea><button class="btn btn-primary wide" id="sendTxt">Envoyer au PC</button></div>
 <div class="card"><b>Partagés par le PC</b><a class="btn btn-primary wide" id="all" href="/download-all" style="margin-top:10px;display:none">Tout télécharger (.zip)</a><div id="items"></div></div>
-<div class="ver muted">v1.1.0</div>
+<div class="ver muted">v1.2.0</div>
 <script>/*JS*/
 let waiting = null, items = [];
 const say = t => $('status').textContent = t;

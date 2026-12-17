@@ -1,4 +1,4 @@
-# Skript QuickDrop 1.1.0
+# Skript QuickDrop 1.2.0
 
 Transfert Wi-Fi direct PC ↔ mobile (Windows, macOS, Linux).
 

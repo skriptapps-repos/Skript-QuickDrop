@@ -23,25 +23,25 @@ jobs:
           $ico = (Get-ChildItem target/release/build -Recurse -Filter icon.ico | Select-Object -First 1).FullName
 
           # Portable : exe + marqueur (réglages dans le dossier data)
-          $p = "$out/Skript-QuickDrop-1.1.0-windows-portable"
+          $p = "$out/Skript-QuickDrop-1.2.0-windows-portable"
           New-Item -ItemType Directory $p | Out-Null
           Copy-Item $exe "$p/skript-quickdrop.exe"
           "Ce fichier active le mode portable : les réglages sont enregistrés dans le dossier data." | Set-Content "$p/portable.txt"
-          Compress-Archive -Path $p -DestinationPath "$out/Skript-QuickDrop-1.1.0-windows-portable.zip"
+          Compress-Archive -Path $p -DestinationPath "$out/Skript-QuickDrop-1.2.0-windows-portable.zip"
           Remove-Item $p -Recurse
 
           # Setup : installateur NSIS
           choco install nsis -y --no-progress
-          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DAPP_EXE=$exe" "/DAPP_ICO=$ico" "/DOUT_FILE=$((Resolve-Path $out).Path)\Skript-QuickDrop-1.1.0-windows-setup.exe" packaging/windows/installer.nsi
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DAPP_EXE=$exe" "/DAPP_ICO=$ico" "/DOUT_FILE=$((Resolve-Path $out).Path)\Skript-QuickDrop-1.2.0-windows-setup.exe" packaging/windows/installer.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis a échoué" }
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-Windows-portable
+          name: Skript-QuickDrop-v1.2.0-Windows-portable
           path: dist/*portable.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-Windows-setup
+          name: Skript-QuickDrop-v1.2.0-Windows-setup
           path: dist/*setup.exe
           if-no-files-found: error
 
@@ -66,12 +66,12 @@ jobs:
         run: bash packaging/macos/package.sh target/universal/skript-quickdrop dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-macOS-portable
+          name: Skript-QuickDrop-v1.2.0-macOS-portable
           path: dist/*portable.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-macOS-setup
+          name: Skript-QuickDrop-v1.2.0-macOS-setup
           path: dist/*setup.pkg
           if-no-files-found: error
 
@@ -92,11 +92,11 @@ jobs:
         run: bash packaging/linux/package.sh target/release/skript-quickdrop dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-Linux-portable
+          name: Skript-QuickDrop-v1.2.0-Linux-portable
           path: dist/*portable.tar.gz
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Skript-QuickDrop-v1.1.0-Linux-setup
+          name: Skript-QuickDrop-v1.2.0-Linux-setup
           path: dist/*setup.deb
           if-no-files-found: error

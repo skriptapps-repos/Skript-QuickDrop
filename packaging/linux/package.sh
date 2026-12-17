@@ -3,7 +3,7 @@
 # Usage : package.sh <binaire> <dossier-de-sortie>
 set -euo pipefail
 BIN="$(realpath "$1")"; OUT="$(realpath -m "$2")"
-VERSION="1.1.0"
+VERSION="1.2.0"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 WORK="$(mktemp -d)"

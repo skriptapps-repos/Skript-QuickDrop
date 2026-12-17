@@ -4,7 +4,7 @@
 set -euo pipefail
 mkdir -p "$2"
 BIN="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; OUT="$(cd "$2" && pwd)"
-VERSION="1.1.0"
+VERSION="1.2.0"
 WORK="$(mktemp -d)"
 
 APP="$WORK/Skript QuickDrop.app"
