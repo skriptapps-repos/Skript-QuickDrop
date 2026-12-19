@@ -118,7 +118,7 @@ async fn get_file(State(state): State<Shared>, Extension(client): Extension<Clie
 
 pub fn routes() -> Router<Shared> {
     Router::new()
-        .route("/radar", get(|| async { Html(include_str!("radar.html")) }))
+        .route("/radar", get(|| async { page(include_str!("radar.html")) }))
         .route("/api/radar/sync", post(sync))
         .route("/api/radar/offer", post(offer))
         .route("/api/radar/answer", post(answer))
@@ -153,5 +153,11 @@ async fn save_online(State(state): State<Shared>, Query(q): Query<Query2>, body:
 /// Routes réservées à la fenêtre du PC : elles utilisent le compte connecté.
 pub fn desktop_routes() -> Router<Shared> {
     Router::new()
-        .route("/account", get(|| async { Html(include_str!("account.html")) })).route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/save", post(save_online))
+        .route("/account", get(|| async { page(include_str!("account.html")) })).route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/save", post(save_online))
+}
+
+/// Pages Radar et Compte : même feuille de style, mêmes thèmes et même logo que l'écran principal.
+fn page(html: &str) -> Html<String> {
+    let logo = DESKTOP_HTML.lines().find(|l| l.starts_with("const LOGO")).unwrap_or("const LOGO = '';");
+    Html(html.replace("/*CSS*/", CSS).replace("/*JS*/", COMMON_JS).replace("/*LOGO*/", logo))
 }

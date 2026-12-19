@@ -1330,6 +1330,15 @@ html[data-flat] body{background-image:none}
 .toast{font:600 13px system-ui;text-align:left;color:#fff;border:0;border-radius:var(--r-ctl);padding:11px 14px;background:#2563eb;box-shadow:var(--shadow);cursor:pointer;overflow-wrap:anywhere;animation:toastIn .28s var(--ease)}
 .toast.success{background:#15803d}.toast.error{background:#c62828}.toast.warning{background:#b45309}
 @keyframes toastIn{from{opacity:0;transform:translateX(30px)}}
+:root{--hov:linear-gradient(120deg,color-mix(in srgb,var(--accent) 14%,var(--panel-solid)),color-mix(in srgb,var(--accent-2) 14%,var(--panel-solid)),color-mix(in srgb,var(--accent) 14%,var(--panel-solid)))}
+button,select,summary,.chk,label.drop,a.btn{transition:transform .16s var(--ease),box-shadow .2s,border-color .2s,background-color .2s}
+:is(button:not(.btn-primary):not(.sw):not(.cl-head),select,summary,.chk,label.drop):hover{background-image:var(--hov);background-size:200% 100%;animation:gradFlow 1.6s linear infinite}
+button:not(.sw):active,select:active,a.btn:active{transform:scale(.95)}
+html[data-grad=off] :is(button,select,summary,.chk,label.drop):not(.btn-primary):hover{animation:none!important;background-image:none}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}}
+body>.card,.wrap>.card{animation:fadeUp calc(.4s*var(--anim-k)) var(--ease) backwards}
+body>.card:nth-child(n+3),.wrap>.card:nth-child(n+2){animation-delay:.06s}
+.modal-body>*,.set>*:last-child{animation:fadeUp calc(.28s*var(--anim-k)) var(--ease)}
 "##;
 
 const COMMON_JS: &str = r##"
@@ -1420,9 +1429,9 @@ header{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap
 footer{position:fixed;left:0;right:0;bottom:0;height:32px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font-size:11px;backdrop-filter:blur(var(--glass-blur))}
 #folder{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ver-pill{padding:1px 9px;font-size:11px;border-radius:99px}
-.overlay{position:fixed;inset:0;z-index:20;display:none;place-items:center;padding:18px;background:rgba(10,12,30,.45);backdrop-filter:blur(6px)}
-.overlay.show{display:grid}
-.modal{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;padding:18px;background:var(--panel-solid);animation:modalIn calc(.26s*var(--anim-k)) var(--ease)}
+.overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:18px;background:rgba(10,12,30,.45);backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity calc(.25s*var(--anim-k)),visibility calc(.25s*var(--anim-k))}
+.overlay.show{opacity:1;visibility:visible}.overlay .modal{transform:translateY(18px) scale(.97);transition:transform calc(.32s*var(--anim-k)) var(--ease)}.overlay.show .modal{transform:none}
+.modal{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;padding:18px;background:var(--panel-solid)}
 .modal h3{margin:0 0 10px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
 .modal-body{overflow-y:auto;min-height:0}
 @keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.97)}}

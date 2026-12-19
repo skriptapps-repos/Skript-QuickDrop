@@ -1,47 +1,60 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radar · Skript QuickDrop</title>
-<style>
-:root{color-scheme:light dark}body{margin:0;font:15px system-ui;text-align:center;padding:14px;background:Canvas;color:CanvasText}
-button,.pick{font:600 15px system-ui;border:0;border-radius:14px;padding:13px 20px;margin:5px;background:#7c4dff;color:#fff;cursor:pointer;display:inline-block}
-button.no{background:#c62828}a{color:inherit}section{animation:in .3s ease}[hidden]{display:none!important}
-#map{position:relative;width:min(92vw,380px);aspect-ratio:1;margin:12px auto;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 46px,#7c4dff44 47px 48px)}
-#map::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(#7c4dff55,transparent 25%);animation:spin 3s linear infinite}
-.peer{position:absolute;translate:-50% -50%;padding:8px 10px;margin:0;animation:in .4s ease}.peer.on{outline:3px solid #22c55e}
-.drop{border:2px dashed #7c4dff;border-radius:16px;padding:18px;margin:10px auto;max-width:380px}
-progress{width:min(90vw,380px)}.big{font-size:64px;animation:pop .6s ease}.fly{animation:fly 1.1s ease infinite}
-@keyframes spin{to{rotate:1turn}}@keyframes in{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{transform:scale(0)}70%{transform:scale(1.25)}}
-@keyframes fly{from{transform:translate(-60px,20px);opacity:0}50%{opacity:1}to{transform:translate(60px,-20px);opacity:0}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style>
-<p><a id="back" href="/">← Retour</a></p>
-<section id="home"><h2>Skript QuickDrop</h2><button onclick="go('send')">📤 Envoyer des fichiers</button><button onclick="go('recv')">📥 Recevoir des fichiers</button><br><button onclick="openNet()">🌍 Par Internet</button><p id="warn" hidden>⚠️ Internet est réservé aux comptes Skript, sur l’application PC. Sans compte : réseau local uniquement, avec le QR Code.</p></section>
-<section id="net" hidden><h3>Par Internet</h3><p id="quota"></p><p>500 Mo maximum par fichier, 3 fichiers par jour. Les deux appareils restent sur cet écran.</p>
-<input id="friend" placeholder="Pseudo d’un ami (vide : mes appareils)"><br><input type="file" id="netFile"><button onclick="netSend()">Envoyer</button><div id="netList"></div></section>
-<section id="send" hidden><h3>Appareils prêts à recevoir</h3><div id="map"></div><p id="none">En attente d’un appareil sur « Recevoir »…</p>
-<label class="drop pick" id="drop">Glisse ou choisis des fichiers<input type="file" id="files" multiple hidden></label><p id="list"></p><button onclick="send()">Envoyer</button><div id="progress"></div></section>
-<section id="recv" hidden><div id="wait"><div class="big">📡</div><h3>En attente d’un fichier…</h3><p>Garde cet écran ouvert.</p></div>
-<div id="ask" hidden><div class="big">📦</div><h3 id="who"></h3><p id="what"></p><button onclick="reply(true)">Accepter</button><button class="no" onclick="reply(false)">Refuser</button></div>
-<div id="state"></div></section>
-<script>
-const $ = id => document.getElementById(id), local = location.hostname === '127.0.0.1';
+<!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radar · Skript QuickDrop</title>
+<style>/*CSS*/
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px 50px;display:flex;flex-direction:column;gap:11px}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.screen{display:none;flex-direction:column;gap:11px}.screen.show{display:flex;animation:slideIn calc(.32s*var(--anim-k)) var(--ease)}.screen.leave{display:flex;animation:slideOut calc(.18s*var(--anim-k)) ease-in forwards}
+.panel{padding:16px;text-align:center}.panel h3{margin:0 0 6px;font-size:16px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:11px}.choices .btn{padding:22px 12px;font-size:14px;display:flex;flex-direction:column;gap:6px;align-items:center}.choices .btn span{font-size:30px}
+#map{position:relative;width:min(100%,360px);aspect-ratio:1;margin:8px auto;border-radius:50%;border:1px solid var(--line);background:repeating-radial-gradient(circle,transparent 0 44px,var(--accent-soft) 45px 46px)}
+#map::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(color-mix(in srgb,var(--accent) 38%,transparent),transparent 28%);animation:spin 3s linear infinite}
+#map::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;translate:-50% -50%;border-radius:50%;background:var(--accent);box-shadow:0 0 0 6px var(--accent-soft)}
+.peer{position:absolute;translate:-50% -50%;padding:6px 10px;z-index:1}
+.drop{display:block;border:2px dashed var(--line-strong);border-radius:var(--r);padding:20px;cursor:pointer;color:var(--muted);transition:border-color .2s,background-color .2s,transform .2s}.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
+progress{width:100%;height:7px;accent-color:var(--accent)}.big{font-size:58px;animation:pop .6s var(--ease)}.fly{animation:fly 1.1s ease infinite}
+.big.pulse{animation:pulse 2s ease-in-out infinite}.row{justify-content:center}
+@keyframes slideIn{from{opacity:0;transform:translateX(26px)}}@keyframes slideOut{to{opacity:0;transform:translateX(-26px)}}
+@keyframes spin{to{rotate:1turn}}@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes pulse{50%{transform:scale(1.12)}}
+@keyframes fly{from{transform:translate(-30px,10px);opacity:0}50%{opacity:1}to{transform:translate(30px,-10px);opacity:0}}
+</style></head><body><div class="wrap">
+<header class="card"><span class="logo"></span><div><div class="brand-name">Skript QuickDrop</div><div class="muted">📡 Radar</div></div><div class="spacer"></div><a class="btn" id="back" href="/">← Retour</a></header>
+<section class="screen show" id="home"><div class="choices"><button class="btn card" onclick="go('send')"><span>📤</span>Envoyer des fichiers</button><button class="btn card" onclick="go('recv')"><span>📥</span>Recevoir des fichiers</button><button class="btn card" onclick="openNet()"><span>🌍</span>Par Internet</button></div>
+<p class="muted" id="warn" hidden></p></section>
+<section class="screen" id="send"><div class="card panel"><h3>Appareils prêts à recevoir</h3><div id="map"></div><p class="muted" id="none">En attente d’un appareil sur « Recevoir »…</p></div>
+<div class="card panel"><label class="drop" id="drop">Glisse des fichiers ici ou clique pour choisir<input type="file" id="files" multiple hidden></label><p class="muted" id="list"></p><button class="btn btn-primary" onclick="send()">Envoyer</button><div id="progress"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
+<section class="screen" id="recv"><div class="card panel"><div id="wait"><div class="big pulse">📡</div><h3>En attente d’un fichier…</h3><p class="muted">Garde cet écran ouvert.</p></div>
+<div id="ask" hidden><div class="big">📦</div><h3 id="who"></h3><p id="what" class="muted"></p><div class="row"><button class="btn btn-primary" onclick="reply(true)">Accepter</button><button class="btn btn-danger" onclick="reply(false)">Refuser</button></div></div><div id="state"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
+<section class="screen" id="net"><div class="card panel"><h3>Par Internet</h3><p id="quota" class="muted"></p><p class="muted">500 Mo maximum par fichier, 3 fichiers par jour. Les deux appareils restent sur cet écran.</p>
+<input id="friend" placeholder="Pseudo d’un ami (vide : mes appareils)" style="width:100%;margin-bottom:8px"><label class="drop">Choisir un fichier<input type="file" id="netFile" hidden onchange="this.parentElement.firstChild.textContent=this.files[0]?.name||'Choisir un fichier'"></label><p><button class="btn btn-primary" onclick="netSend()">Envoyer</button></p><div id="netList"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
+</div>
+<script>/*JS*/
+/*LOGO*/
+document.querySelectorAll('.logo').forEach(e => e.innerHTML = LOGO);
+const es = new EventSource('/api/events'); es.onmessage = e => { applyUi(JSON.parse(e.data).ui); es.close(); };
+const local = location.hostname === '127.0.0.1';
 if (local) $('back').href = '/desktop';
+const call = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const me = sessionStorage.qd || (sessionStorage.qd = Date.now().toString(36) + Math.random().toString(36).slice(2));
 const ua = navigator.userAgent, kind = /iPad|Tablet|Android(?!.*Mobile)/.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) ? 'Tablette' : /Mobi/.test(ua) ? 'Téléphone' : 'Ordinateur';
 const icons = { account: '🧑', Ordinateur: '💻', 'Téléphone': '📱', Tablette: '📲' };
-let mode = 'home', picked = new Set(), files = [], current = null;
+let lastKey = '', mode = 'home', picked = new Set(), files = [], current = null;
 const sending = new Map(), handled = new Set();
 const size = n => n < 1e6 ? Math.ceil(n / 1e3) + ' Ko' : (n / 1e6).toFixed(1) + ' Mo';
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-function go(m) { mode = m; for (const id of ['home', 'net', 'send', 'recv']) $(id).hidden = id !== m; }
+function go(m) {
+  const from = $(mode); mode = m;
+  from.classList.replace('show', 'leave');
+  setTimeout(() => { from.classList.remove('leave'); $(m).classList.add('show'); }, 170 * (document.documentElement.dataset.anim === 'off' ? 0 : 1));
+}
 function choose(list) { files = [...list]; $('list').textContent = files.map(f => `${f.name} (${size(f.size)})`).join(', '); }
 $('files').onchange = e => choose(e.target.files);
-addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); if (mode === 'send') choose(e.dataTransfer.files); });
-function line(text) { const p = document.createElement('p'), s = document.createElement('span'), bar = document.createElement('progress'); s.textContent = text; bar.max = 1; bar.value = 0; p.append(s, document.createElement('br'), bar); return { p, s, bar }; }
+addEventListener('dragover', e => { e.preventDefault(); mode === 'send' && $('drop').classList.add('over'); });
+addEventListener('dragleave', () => $('drop').classList.remove('over'));
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (mode === 'send') choose(e.dataTransfer.files); });
+function line(text) { const p = document.createElement('div'), s = document.createElement('div'), bar = document.createElement('progress'); p.className = 'item'; p.style.cssText = 'flex-direction:column;align-items:stretch;margin-top:8px'; s.textContent = text; bar.max = 1; bar.value = 0; p.append(s, bar); return { p, s, bar }; }
 async function send() {
-  if (!picked.size || !files.length) return alert('Choisis au moins un appareil et un fichier.');
+  if (!picked.size || !files.length) return toast('Choisis au moins un appareil et un fichier', 'warning');
   for (const to of picked) for (const file of files) {
-    const res = await post('/api/radar/offer', { from: me, to, name: file.name, size: file.size });
-    if (!res.ok) { alert(`${file.name} : ${res.status === 413 ? 'limité à 500 Mo' : 'envoi impossible'}`); continue; }
+    const res = await call('/api/radar/offer', { from: me, to, name: file.name, size: file.size });
+    if (!res.ok) { toast(`${file.name} : ${res.status === 413 ? 'limité à 500 Mo' : 'envoi impossible'}`, 'error'); continue; }
     const ui = line(file.name + ' : en attente d’accord…'); $('progress').append(ui.p);
     sending.set((await res.json()).id, { file, ...ui });
   }
@@ -51,33 +64,34 @@ function upload(id, t) {
   const x = new XMLHttpRequest();
   x.open('PUT', '/api/radar/file/' + id);
   x.upload.onprogress = e => t.bar.value = e.loaded / e.total;
-  x.onloadend = () => { t.s.className = ''; t.s.textContent = (x.status === 204 ? '✅ Envoyé : ' : '❌ Échec : ') + t.file.name; };
+  x.onloadend = () => { t.s.className = ''; t.s.textContent = (x.status === 204 ? '✅ Envoyé : ' : '❌ Échec : ') + t.file.name; x.status === 204 && toast('Fichier envoyé', 'success'); };
   x.send(t.file);
 }
 async function reply(accept) {
   const o = current; if (!o) return;
-  await post('/api/radar/answer', { id: o.id, me, accept });
+  await call('/api/radar/answer', { id: o.id, me, accept });
   $('state').textContent = accept ? 'Réception en cours…' : 'Fichier refusé.';
 }
 async function receive(o) {
   handled.add(o.id);
   const url = `/api/radar/file/${o.id}?me=${me}`;
-  if (local) { if (!(await fetch(url)).ok) { $('state').textContent = '❌ Échec de l’enregistrement'; return; } }
+  if (local) { if (!(await fetch(url)).ok) return toast('Échec de l’enregistrement', 'error'); }
   else { const a = document.createElement('a'); a.href = url; a.download = o.name; document.body.append(a); a.click(); a.remove(); }
   $('state').innerHTML = '<div class="big">✅</div>';
-  const p = document.createElement('p'); p.textContent = 'Fichier reçu : ' + o.name; $('state').append(p);
+  const p = document.createElement('p'); p.textContent = 'Fichier reçu : ' + o.name; $('state').append(p); toast('Fichier reçu : ' + o.name, 'success');
 }
 async function tick() {
   try {
-    const d = await (await post('/api/radar/sync', { id: me, name: kind, kind, ready: mode === 'recv' })).json();
+    const d = await (await call('/api/radar/sync', { id: me, name: kind, kind, ready: mode === 'recv' })).json();
     picked = new Set([...picked].filter(id => d.peers.some(p => p.id === id)));
-    $('map').replaceChildren(...d.peers.map((p, i) => {
+    const key = d.peers.map(p => p.id + picked.has(p.id)).join();
+    if (key !== lastKey) { lastKey = key; $('map').replaceChildren(...d.peers.map((p, i) => {
       const b = document.createElement('button'), a = i * 2.4, r = 18 + (i % 3) * 12;
-      b.className = 'peer' + (picked.has(p.id) ? ' on' : ''); b.textContent = `${icons[p.kind] || '💻'} ${p.name}`;
+      b.className = 'btn peer' + (picked.has(p.id) ? ' btn-primary' : ''); b.textContent = `${icons[p.kind] || '💻'} ${p.name}`;
       b.style.left = 50 + r * Math.cos(a) + '%'; b.style.top = 50 + r * Math.sin(a) + '%';
-      b.onclick = () => { picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id); b.classList.toggle('on'); };
+      b.onclick = () => { picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id); b.classList.toggle('btn-primary'); };
       return b;
-    }));
+    })); }
     $('none').hidden = d.peers.length > 0;
     for (const o of d.offers) {
       const t = sending.get(o.id);
@@ -93,25 +107,25 @@ async function tick() {
 }
 tick();
 
-// ── Par Internet : liaison directe WebRTC, relais TURN si nécessaire ──
+// ── Par Internet : liaison directe WebRTC (STUN public, relais TURN facultatif) ──
 const device = localStorage.qdDevice || (localStorage.qdDevice = crypto.randomUUID());
 const outgoing = new Map(), peers = new Map(), rows = new Map(), busy = new Set();
 async function net(body) {
-  const res = await post('/api/online', { device, ...body });
+  const res = await call('/api/online', { device, ...body });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
 async function openNet() {
-  if (!local) { $('warn').hidden = false; return; }
+  if (!local) { $('warn').textContent = '⚠️ Internet est réservé aux comptes Skript, sur l’application PC. Sans compte : réseau local uniquement, avec le QR Code.'; $('warn').hidden = false; return; }
   try { await net({ action: 'sync' }); } catch (e) { $('warn').textContent = '⚠️ ' + e.message; $('warn').hidden = false; return; }
   go('net'); netTick();
 }
 async function netSend() {
   const file = $('netFile').files[0];
-  if (!file) return alert('Choisis un fichier.');
-  if (file.size > 500 * 1048576) return alert('Fichier limité à 500 Mo.');
+  if (!file) return toast('Choisis un fichier', 'warning');
+  if (file.size > 500 * 1048576) return toast('Fichier limité à 500 Mo', 'error');
   try { const t = await net({ action: 'create', to: $('friend').value.trim(), name: file.name, size: file.size }); outgoing.set(t.id, file); }
-  catch (e) { alert(e.message); }
+  catch (e) { toast(e.message, 'error'); }
 }
 async function connect(id, ui) {
   const res = await fetch('/api/online/turn?device=' + device);
@@ -123,7 +137,6 @@ async function connect(id, ui) {
   setTimeout(() => !['connected', 'closed'].includes(pc.connectionState) && (fail(), pc.close()), 25000);
   return pc;
 }
-// Attend la fin de la collecte des adresses : un seul message à échanger dans chaque sens
 async function describe(pc, desc) {
   await pc.setLocalDescription(desc);
   await new Promise(done => { if (pc.iceGatheringState === 'complete') return done(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && done(); setTimeout(done, 6000); });
@@ -138,7 +151,7 @@ async function offerFile(t, file, ui) {
       ui.bar.value = at / file.size;
     }
   };
-  ch.onmessage = () => { ui.bar.value = 1; ui.s.textContent = '✅ Envoyé : ' + t.name; pc.close(); };
+  ch.onmessage = () => { ui.bar.value = 1; ui.s.textContent = '✅ Envoyé : ' + t.name; toast('Fichier envoyé', 'success'); pc.close(); };
   await net({ action: 'update', id: t.id, status: 'offered', offer: await describe(pc, await pc.createOffer()) });
 }
 async function answerFile(t, ui) {
@@ -150,6 +163,7 @@ async function answerFile(t, ui) {
       if (saved || got !== t.size) return; saved = true;
       const res = await fetch('/api/online/save?name=' + encodeURIComponent(t.name), { method: 'POST', body: new Blob(parts) });
       ui.s.textContent = (res.ok ? '✅ Reçu : ' : '❌ Enregistrement impossible : ') + t.name;
+      toast(res.ok ? 'Fichier reçu : ' + t.name : 'Enregistrement impossible', res.ok ? 'success' : 'error');
       if (res.ok) channel.send('ok');
     };
     channel.onmessage = e => { got += e.data.byteLength; if (got > t.size) return pc.close(); parts.push(e.data); ui.bar.value = got / t.size; finish(); };
@@ -168,11 +182,13 @@ async function netTick() {
       if (!ui) { ui = line(t.mine ? t.name + ' : en attente d’accord…' : `Fichier de ${t.from_name} : ${t.name} (${size(t.size)})`); rows.set(t.id, ui); $('netList').append(ui.p); }
       if (!t.mine && t.status === 'wait' && !ui.asked) {
         ui.asked = true;
-        for (const [label, status] of [['Accepter', 'accepted'], ['Refuser', 'refused']]) {
-          const b = document.createElement('button'); b.textContent = label; if (status === 'refused') b.className = 'no';
-          b.onclick = async () => { ui.p.querySelectorAll('button').forEach(x => x.remove()); await net({ action: 'update', id: t.id, status }); };
-          ui.p.append(b);
+        const bar = document.createElement('div'); bar.className = 'row';
+        for (const [label, status, cls] of [['Accepter', 'accepted', 'btn-primary'], ['Refuser', 'refused', 'btn-danger']]) {
+          const b = document.createElement('button'); b.textContent = label; b.className = 'btn ' + cls;
+          b.onclick = async () => { bar.remove(); await net({ action: 'update', id: t.id, status }); };
+          bar.append(b);
         }
+        ui.p.append(bar);
       }
       if (t.mine && t.status === 'refused') ui.s.textContent = '🚫 Refusé : ' + t.name;
       const step = t.id + t.status;
@@ -184,4 +200,4 @@ async function netTick() {
   } catch (e) { $('quota').textContent = '⚠️ ' + e.message; }
   setTimeout(netTick, 3000);
 }
-</script>
+</script></body></html>
