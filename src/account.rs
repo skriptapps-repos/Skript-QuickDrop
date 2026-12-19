@@ -101,3 +101,16 @@ pub async fn api(dir: &Path, path: &str, body: Option<Value>, device: &str) -> R
     let data: Value = res.json().await.map_err(|_| "Réponse invalide".to_string())?;
     if ok { Ok(data) } else { Err(data["error"].as_str().unwrap_or("Refusé").to_string()) }
 }
+
+static ADMIN: std::sync::Mutex<Option<(String, bool, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Le compte connecté est-il administrateur ? Vérifié auprès de Supabase, mémorisé 5 minutes.
+pub async fn is_admin(dir: &Path) -> bool {
+    let Some(mail) = email(dir) else { return false };
+    if let Some((owner, admin, at)) = ADMIN.lock().unwrap().as_ref() {
+        if *owner == mail && at.elapsed() < Duration::from_secs(300) { return *admin; }
+    }
+    let admin = api(dir, "/api/app/online", Some(json!({ "action": "stats" })), "").await.map(|v| v["admin"] == true).unwrap_or(false);
+    *ADMIN.lock().unwrap() = Some((mail, admin, std::time::Instant::now()));
+    admin
+}

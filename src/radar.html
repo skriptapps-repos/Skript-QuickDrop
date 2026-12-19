@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radar · Skript QuickDrop</title>
 <style>/*CSS*/
-.wrap{max-width:720px;margin:0 auto;padding:14px 14px 50px;display:flex;flex-direction:column;gap:11px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px 14px 50px;display:flex;flex-direction:column;gap:11px}
 header{display:flex;align-items:center;gap:10px;padding:10px 14px}
 .screen{display:none;flex-direction:column;gap:11px}.screen.show{display:flex;animation:slideIn calc(.32s*var(--anim-k)) var(--ease)}.screen.leave{display:flex;animation:slideOut calc(.18s*var(--anim-k)) ease-in forwards}
 .panel{padding:16px;text-align:center}.panel h3{margin:0 0 6px;font-size:16px}
@@ -11,7 +11,7 @@ header{display:flex;align-items:center;gap:10px;padding:10px 14px}
 .peer{position:absolute;translate:-50% -50%;padding:6px 10px;z-index:1}
 .drop{display:block;border:2px dashed var(--line-strong);border-radius:var(--r);padding:20px;cursor:pointer;color:var(--muted);transition:border-color .2s,background-color .2s,transform .2s}.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
 progress{width:100%;height:7px;accent-color:var(--accent)}.big{font-size:58px;animation:pop .6s var(--ease)}.fly{animation:fly 1.1s ease infinite}
-.big.pulse{animation:pulse 2s ease-in-out infinite}.row{justify-content:center}
+.big.pulse{animation:pulse 2s ease-in-out infinite}.row{justify-content:center}.stack{display:flex;flex-direction:column;gap:8px;text-align:left}
 @keyframes slideIn{from{opacity:0;transform:translateX(26px)}}@keyframes slideOut{to{opacity:0;transform:translateX(-26px)}}
 @keyframes spin{to{rotate:1turn}}@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes pulse{50%{transform:scale(1.12)}}
 @keyframes fly{from{transform:translate(-30px,10px);opacity:0}50%{opacity:1}to{transform:translate(30px,-10px);opacity:0}}
@@ -20,11 +20,11 @@ progress{width:100%;height:7px;accent-color:var(--accent)}.big{font-size:58px;an
 <section class="screen show" id="home"><div class="choices"><button class="btn card" onclick="go('send')"><span>📤</span>Envoyer des fichiers</button><button class="btn card" onclick="go('recv')"><span>📥</span>Recevoir des fichiers</button><button class="btn card" onclick="openNet()"><span>🌍</span>Par Internet</button></div>
 <p class="muted" id="warn" hidden></p></section>
 <section class="screen" id="send"><div class="card panel"><h3>Appareils prêts à recevoir</h3><div id="map"></div><p class="muted" id="none">En attente d’un appareil sur « Recevoir »…</p></div>
-<div class="card panel"><label class="drop" id="drop">Glisse des fichiers ici ou clique pour choisir<input type="file" id="files" multiple hidden></label><p class="muted" id="list"></p><button class="btn btn-primary" onclick="send()">Envoyer</button><div id="progress"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
+<div class="card panel"><label class="drop" id="drop">Glisse des fichiers ici ou clique pour choisir<input type="file" id="files" multiple hidden></label><div id="list" class="stack"></div><div class="row" style="margin-top:8px"><button class="btn" onclick="$('files').click()">Modifier la sélection</button><button class="btn" onclick="files.length = 0; paint($('list'), files)">Tout retirer</button><button class="btn btn-primary" onclick="send()">Envoyer</button></div><div id="progress"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
 <section class="screen" id="recv"><div class="card panel"><div id="wait"><div class="big pulse">📡</div><h3>En attente d’un fichier…</h3><p class="muted">Garde cet écran ouvert.</p></div>
 <div id="ask" hidden><div class="big">📦</div><h3 id="who"></h3><p id="what" class="muted"></p><div class="row"><button class="btn btn-primary" onclick="reply(true)">Accepter</button><button class="btn btn-danger" onclick="reply(false)">Refuser</button></div></div><div id="state"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
-<section class="screen" id="net"><div class="card panel"><h3>Par Internet</h3><p id="quota" class="muted"></p><p class="muted">500 Mo maximum par fichier, 3 fichiers par jour. Les deux appareils restent sur cet écran.</p>
-<input id="friend" placeholder="Pseudo d’un ami (vide : mes appareils)" style="width:100%;margin-bottom:8px"><label class="drop">Choisir un fichier<input type="file" id="netFile" hidden onchange="this.parentElement.firstChild.textContent=this.files[0]?.name||'Choisir un fichier'"></label><p><button class="btn btn-primary" onclick="netSend()">Envoyer</button></p><div id="netList"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
+<section class="screen" id="net"><div class="card panel"><h3>Par Internet</h3><p id="quota" class="muted"></p><p class="muted">1 Go maximum par fichier, 3 fichiers par jour (aucune limite pour les administrateurs). Les deux appareils restent sur cet écran.</p>
+<input id="friend" placeholder="Pseudo d’un ami (vide : mes appareils)" style="width:100%;margin-bottom:8px"><label class="drop">Choisir des fichiers<input type="file" id="netFile" multiple hidden onchange="add(netFiles, this.files); this.value = ''; paint($('netSel'), netFiles)"></label><div id="netSel" class="stack"></div><div class="row" style="margin-top:8px"><button class="btn" onclick="$('netFile').click()">Modifier la sélection</button><button class="btn" onclick="netFiles.length = 0; paint($('netSel'), netFiles)">Tout retirer</button><button class="btn btn-primary" onclick="netSend()">Envoyer</button></div><div id="netList"></div></div><button class="btn" onclick="go('home')">← Menu</button></section>
 </div>
 <script>/*JS*/
 /*LOGO*/
@@ -44,8 +44,20 @@ function go(m) {
   from.classList.replace('show', 'leave');
   setTimeout(() => { from.classList.remove('leave'); $(m).classList.add('show'); }, 170 * (document.documentElement.dataset.anim === 'off' ? 0 : 1));
 }
-function choose(list) { files = [...list]; $('list').textContent = files.map(f => `${f.name} (${size(f.size)})`).join(', '); }
-$('files').onchange = e => choose(e.target.files);
+const netFiles = [];
+let maxBytes = 1073741824, unlimited = false;
+fetch('/api/limit').then(r => r.ok && r.json()).then(d => { if (d) { unlimited = d.max === null; maxBytes = d.max ?? Infinity; } }).catch(() => {});
+const add = (arr, list) => { for (const f of list) if (!arr.some(g => g.name === f.name && g.size === f.size)) arr.push(f); };
+function paint(el, arr) {
+  el.replaceChildren(...arr.map((f, i) => {
+    const r = document.createElement('div'), n = document.createElement('div'), x = document.createElement('button');
+    r.className = 'item'; n.className = 'item-info item-name'; n.textContent = `${f.name} (${size(f.size)})`;
+    x.className = 'btn btn-danger'; x.textContent = '✕'; x.title = 'Retirer'; x.onclick = () => { arr.splice(i, 1); paint(el, arr); };
+    r.append(n, x); return r;
+  }));
+}
+function choose(list) { add(files, list); paint($('list'), files); }
+$('files').onchange = e => { choose(e.target.files); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); mode === 'send' && $('drop').classList.add('over'); });
 addEventListener('dragleave', () => $('drop').classList.remove('over'));
 addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (mode === 'send') choose(e.dataTransfer.files); });
@@ -54,7 +66,7 @@ async function send() {
   if (!picked.size || !files.length) return toast('Choisis au moins un appareil et un fichier', 'warning');
   for (const to of picked) for (const file of files) {
     const res = await call('/api/radar/offer', { from: me, to, name: file.name, size: file.size });
-    if (!res.ok) { toast(`${file.name} : ${res.status === 413 ? 'limité à 500 Mo' : 'envoi impossible'}`, 'error'); continue; }
+    if (!res.ok) { toast(`${file.name} : ${res.status === 413 ? 'limité à 1 Go' : 'envoi impossible'}`, 'error'); continue; }
     const ui = line(file.name + ' : en attente d’accord…'); $('progress').append(ui.p);
     sending.set((await res.json()).id, { file, ...ui });
   }
@@ -121,11 +133,15 @@ async function openNet() {
   go('net'); netTick();
 }
 async function netSend() {
-  const file = $('netFile').files[0];
-  if (!file) return toast('Choisis un fichier', 'warning');
-  if (file.size > 500 * 1048576) return toast('Fichier limité à 500 Mo', 'error');
-  try { const t = await net({ action: 'create', to: $('friend').value.trim(), name: file.name, size: file.size }); outgoing.set(t.id, file); }
-  catch (e) { toast(e.message, 'error'); }
+  if (!netFiles.length) return toast('Choisis au moins un fichier', 'warning');
+  let sent = 0;
+  for (const file of [...netFiles]) {
+    if (file.size > maxBytes) { toast(file.name + ' : limité à 1 Go', 'error'); continue; }
+    try { const t = await net({ action: 'create', to: $('friend').value.trim(), name: file.name, size: file.size }); outgoing.set(t.id, file); netFiles.splice(netFiles.indexOf(file), 1); sent++; }
+    catch (e) { toast(e.message, 'error'); break; }
+  }
+  paint($('netSel'), netFiles);
+  if (sent) toast(sent + ' fichier(s) proposé(s) : en attente d’accord', 'success');
 }
 async function connect(id, ui) {
   const res = await fetch('/api/online/turn?device=' + device);
@@ -144,12 +160,15 @@ async function describe(pc, desc) {
 }
 async function offerFile(t, file, ui) {
   const pc = await connect(t.id, ui), ch = pc.createDataChannel('file');
+  ch.bufferedAmountLowThreshold = 1048576;
   ch.onopen = async () => {
-    for (let at = 0; at < file.size; at += 65536) {
-      while (ch.bufferedAmount > 4e6) await new Promise(r => setTimeout(r, 30));
-      ch.send(await file.slice(at, at + 65536).arrayBuffer());
-      ui.bar.value = at / file.size;
+    const drained = () => new Promise(r => ch.addEventListener('bufferedamountlow', r, { once: true }));
+    for (let at = 0; at < file.size; at += 1048576) {
+      const block = await file.slice(at, at + 1048576).arrayBuffer();
+      for (let o = 0; o < block.byteLength; o += 65536) { if (ch.bufferedAmount > 4194304) await drained(); ch.send(block.slice(o, o + 65536)); }
+      ui.bar.value = Math.min(1, (at + 1048576) / file.size);
     }
+    if (!file.size) ch.send(new ArrayBuffer(0));
   };
   ch.onmessage = () => { ui.bar.value = 1; ui.s.textContent = '✅ Envoyé : ' + t.name; toast('Fichier envoyé', 'success'); pc.close(); };
   await net({ action: 'update', id: t.id, status: 'offered', offer: await describe(pc, await pc.createOffer()) });
@@ -157,17 +176,23 @@ async function offerFile(t, file, ui) {
 async function answerFile(t, ui) {
   const pc = await connect(t.id, ui);
   pc.ondatachannel = ({ channel }) => {
-    const parts = []; let got = 0, saved = false;
+    let got = 0, buf = [], len = 0, chain = Promise.resolve(), failed = false;
+    const url = extra => `/api/online/chunk?id=${t.id}&name=${encodeURIComponent(t.name)}${extra}`;
+    // Les morceaux partent vers le disque dans l'ordre, par paquets de 4 Mo
+    const flush = last => { const body = new Blob(buf); buf = []; len = 0; chain = chain.then(async () => { if (!failed && !(await fetch(url(last ? '&last=true' : ''), { method: 'POST', body })).ok) failed = true; }); return chain; };
+    const abort = () => { failed = true; fetch(url('&abort=true'), { method: 'POST' }); ui.s.textContent = '❌ Échec : ' + t.name; pc.close(); };
     channel.binaryType = 'arraybuffer';
-    const finish = async () => {
-      if (saved || got !== t.size) return; saved = true;
-      const res = await fetch('/api/online/save?name=' + encodeURIComponent(t.name), { method: 'POST', body: new Blob(parts) });
-      ui.s.textContent = (res.ok ? '✅ Reçu : ' : '❌ Enregistrement impossible : ') + t.name;
-      toast(res.ok ? 'Fichier reçu : ' + t.name : 'Enregistrement impossible', res.ok ? 'success' : 'error');
-      if (res.ok) channel.send('ok');
+    channel.onmessage = async e => {
+      got += e.data.byteLength;
+      if (got > t.size || failed) return abort();
+      buf.push(e.data); len += e.data.byteLength; ui.bar.value = got / t.size;
+      if (got === t.size) {
+        await flush(true);
+        ui.s.textContent = (failed ? '❌ Enregistrement impossible : ' : '✅ Reçu : ') + t.name;
+        toast(failed ? 'Enregistrement impossible' : 'Fichier reçu : ' + t.name, failed ? 'error' : 'success');
+        if (!failed) channel.send('ok');
+      } else if (len >= 4194304) flush(false);
     };
-    channel.onmessage = e => { got += e.data.byteLength; if (got > t.size) return pc.close(); parts.push(e.data); ui.bar.value = got / t.size; finish(); };
-    finish();
   };
   await pc.setRemoteDescription(JSON.parse(t.offer));
   await net({ action: 'update', id: t.id, status: 'answered', answer: await describe(pc, await pc.createAnswer()) });
@@ -176,7 +201,7 @@ async function netTick() {
   if (mode !== 'net') return;
   try {
     const d = await net({ action: 'sync' });
-    $('quota').textContent = `Envois restants aujourd’hui : ${d.left} sur 3`;
+    $('quota').textContent = d.unlimited ? 'Administrateur : envois illimités' : `Envois restants aujourd’hui : ${d.left} sur 3`;
     for (const t of d.transfers) {
       let ui = rows.get(t.id);
       if (!ui) { ui = line(t.mine ? t.name + ' : en attente d’accord…' : `Fichier de ${t.from_name} : ${t.name} (${size(t.size)})`); rows.set(t.id, ui); $('netList').append(ui.p); }

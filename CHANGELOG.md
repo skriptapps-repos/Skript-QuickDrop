@@ -6,7 +6,11 @@
 - Espace Compte dédié : connexion par code à 6 chiffres, statistiques Internet, et panel d’avertissements visible uniquement des administrateurs
 - Radar : envoi de fichiers entre tous les appareils du réseau, avec accord du destinataire
 - Avertissements affichés dans l’application, gérés par les comptes Skript Admin depuis un panel intégré
-- Radar limité à 500 Mo par fichier
+- Fichiers jusqu’à 1 Go (aucune limite pour les administrateurs), écriture directe sur le disque et envoi plus rapide
+- Sélection de fichiers modifiable (retrait un par un, ajout) et envoi de plusieurs fichiers à la fois, en local comme par Internet
+- Menu Administration (comptes administrateurs) : avertissements avec couleur, durée, fin anticipée
+- Fenêtre ouverte beaucoup plus large par défaut
+- Survol de la carte « dernière version » du changelog fluide, sans clignotement
 - Envoi par Internet entre comptes Skript (mes appareils et amis) : 500 Mo par fichier, 3 fichiers par jour
 - Notifications colorées (information, succès, avertissement, erreur)
 - Vérification automatique des nouvelles versions au lancement

@@ -10,7 +10,7 @@ struct Offer { id: u64, from: String, from_name: String, to: String, name: Strin
 struct Peer { name: String, kind: String, ready: bool, seen: Instant }
 #[derive(Default)]
 struct Radar { peers: HashMap<String, Peer>, offers: Vec<Offer>, next: u64 }
-const MAX_FILE: u64 = 500 * 1024 * 1024;
+const MAX_FILE: u64 = 1024 * 1024 * 1024; // 1 Go, sauf administrateurs
 static RADAR: LazyLock<Mutex<Radar>> = LazyLock::new(Default::default);
 
 #[derive(Deserialize)]
@@ -30,10 +30,11 @@ async fn sync(State(state): State<Shared>, Extension(client): Extension<Client>,
 #[derive(Deserialize)]
 struct New { from: String, to: String, name: String, size: u64 }
 
-async fn offer(Json(n): Json<New>) -> Response {
+async fn offer(State(state): State<Shared>, Extension(client): Extension<Client>, Json(n): Json<New>) -> Response {
+    let unlimited = client.local && account::is_admin(&state.config_dir).await;
     let mut r = RADAR.lock().unwrap();
     let Some(from_name) = r.peers.get(&n.from).map(|p| p.name.clone()) else { return StatusCode::CONFLICT.into_response() };
-    if n.size > MAX_FILE || r.offers.len() >= 500 { return (StatusCode::PAYLOAD_TOO_LARGE, "Fichier limité à 500 Mo").into_response(); }
+    if (!unlimited && n.size > MAX_FILE) || r.offers.len() >= 500 { return (StatusCode::PAYLOAD_TOO_LARGE, "Fichier limité à 1 Go").into_response(); }
     r.next += 1;
     let id = r.next;
     r.offers.push(Offer { id, from: n.from, from_name, to: n.to, name: sanitize_name(&n.name), size: n.size, status: "wait" });
@@ -93,6 +94,15 @@ async fn get_file(State(state): State<Shared>, Extension(client): Extension<Clie
     let path = temp(&state, id);
     let Ok(mut file) = tokio::fs::File::open(&path).await else { return StatusCode::NOT_FOUND.into_response() };
     if client.local {
+        // Même disque : on déplace le fichier au lieu de le recopier
+        drop(file);
+        if let Ok((placeholder, dest)) = create_unique(&state.download_dir(), &o.name) {
+            drop(placeholder);
+            let _ = std::fs::remove_file(&dest);
+            if std::fs::rename(&path, &dest).is_ok() { step(id, "ready", "done"); return StatusCode::NO_CONTENT.into_response(); }
+        }
+        let Ok(reopened) = tokio::fs::File::open(&path).await else { return StatusCode::NOT_FOUND.into_response() };
+        file = reopened;
         let saved: io::Result<()> = async {
             let (dest, dest_path) = create_unique(&state.download_dir(), &o.name)?;
             let mut dest = tokio::fs::File::from_std(dest);
@@ -132,28 +142,47 @@ async fn online(State(state): State<Shared>, Json(b): Json<serde_json::Value>) -
     reply(account::api(&state.config_dir, "/api/app/online", Some(b), "").await)
 }
 #[derive(Deserialize)]
-struct Query2 { device: Option<String>, name: Option<String> }
+struct Query2 { device: Option<String> }
 async fn turn(State(state): State<Shared>, Query(q): Query<Query2>) -> Response {
     reply(account::api(&state.config_dir, "/api/app/turn", None, &q.device.unwrap_or_default()).await)
 }
-/// Enregistre un fichier reçu par Internet (fenêtre du PC uniquement).
-async fn save_online(State(state): State<Shared>, Query(q): Query<Query2>, body: Body) -> StatusCode {
-    let name = sanitize_name(&q.name.unwrap_or_default());
-    let Ok((file, path)) = create_unique(&state.download_dir(), &name) else { return StatusCode::INTERNAL_SERVER_ERROR };
-    let mut file = tokio::fs::File::from_std(file);
-    let (mut stream, mut total) = (body.into_data_stream(), 0u64);
-    while let Some(Ok(chunk)) = stream.next().await {
-        total += chunk.len() as u64;
-        if total > MAX_FILE || file.write_all(&chunk).await.is_err() { let _ = std::fs::remove_file(&path); return StatusCode::BAD_REQUEST; }
+async fn limit(State(state): State<Shared>) -> Response {
+    Json(json!({ "max": if account::is_admin(&state.config_dir).await { None } else { Some(MAX_FILE) } })).into_response()
+}
+
+static RECEIVING: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(Default::default);
+#[derive(Deserialize)]
+struct Chunk { id: String, name: Option<String>, last: Option<bool>, abort: Option<bool> }
+
+/// Reçoit un fichier Internet morceau par morceau et l'écrit directement sur le disque (pas de copie en mémoire).
+async fn chunk(State(state): State<Shared>, Query(q): Query<Chunk>, body: Body) -> StatusCode {
+    let path = {
+        let mut map = RECEIVING.lock().unwrap();
+        if q.abort == Some(true) { if let Some(p) = map.remove(&q.id) { let _ = std::fs::remove_file(p); } return StatusCode::NO_CONTENT; }
+        match map.get(&q.id) {
+            Some(p) => p.clone(),
+            None => {
+                let name = sanitize_name(&q.name.clone().unwrap_or_default());
+                let Ok((_created, p)) = create_unique(&state.download_dir(), &name) else { return StatusCode::INTERNAL_SERVER_ERROR };
+                map.insert(q.id.clone(), p.clone());
+                p
+            }
+        }
+    };
+    let Ok(mut file) = tokio::fs::OpenOptions::new().append(true).open(&path).await else { return StatusCode::INTERNAL_SERVER_ERROR };
+    let mut stream = body.into_data_stream();
+    while let Some(Ok(bytes)) = stream.next().await {
+        if file.write_all(&bytes).await.is_err() { return StatusCode::INTERNAL_SERVER_ERROR; }
     }
     if file.flush().await.is_err() { return StatusCode::INTERNAL_SERVER_ERROR; }
+    if q.last == Some(true) { RECEIVING.lock().unwrap().remove(&q.id); }
     StatusCode::NO_CONTENT
 }
 
 /// Routes réservées à la fenêtre du PC : elles utilisent le compte connecté.
 pub fn desktop_routes() -> Router<Shared> {
     Router::new()
-        .route("/account", get(|| async { page(include_str!("account.html")) })).route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/save", post(save_online))
+        .route("/account", get(|| async { page(include_str!("account.html")) })).route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/chunk", post(chunk)).route("/api/limit", get(limit))
 }
 
 /// Pages Radar et Compte : même feuille de style, mêmes thèmes et même logo que l'écran principal.

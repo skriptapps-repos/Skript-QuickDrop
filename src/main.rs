@@ -1181,11 +1181,13 @@ fn main() {
     });
 
     let rgba = icon::icon_rgba(64);
+    let screen = event_loop.primary_monitor().map(|m| m.size().to_logical::<f64>(m.scale_factor()));
+    let (width, height) = screen.map_or((1400.0, 820.0), |s| ((s.width * 0.92).min(1500.0), (s.height * 0.92).min(900.0)));
     let window = WindowBuilder::new()
         .with_title(format!("Skript QuickDrop v{VERSION}"))
         .with_window_icon(Icon::from_rgba(rgba.clone(), 64, 64).ok())
         .with_taskbar_icon_compat()
-        .with_inner_size(tao::dpi::LogicalSize::new(640.0, 820.0))
+        .with_inner_size(tao::dpi::LogicalSize::new(width, height))
         .with_min_inner_size(tao::dpi::LogicalSize::new(440.0, 640.0))
         .build(&event_loop)
         .expect("création de la fenêtre");
@@ -1455,6 +1457,13 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
 .cl-entry:not(.current):hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 42%,var(--line));box-shadow:0 8px 22px rgba(20,25,50,.08),inset 3px 0 0 var(--accent)}
 .cl-entry.current{border:2px solid #16a34a;border-left-width:4px;background:color-mix(in srgb,#16a34a 9%,var(--soft))}
 .cl-entry.current:hover{transform:translateY(-2px);border-color:transparent;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 14%,var(--panel-solid)),color-mix(in srgb,var(--accent-2) 14%,var(--panel-solid)),color-mix(in srgb,var(--accent) 14%,var(--panel-solid))) padding-box,linear-gradient(120deg,var(--accent),var(--accent-2),var(--accent)) border-box;background-size:200% 100%;animation:gradFlow 2s linear infinite}
+.cl-entry{position:relative;isolation:isolate}
+.cl-entry::after{content:"";position:absolute;left:0;right:0;top:100%;height:6px}
+.cl-entry.current{transition:transform .28s var(--ease),box-shadow .28s,background-color .28s}
+.cl-entry.current::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;transition:opacity .35s var(--ease);background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 16%,var(--panel-solid)),color-mix(in srgb,var(--accent-2) 16%,var(--panel-solid)),color-mix(in srgb,var(--accent) 16%,var(--panel-solid)));background-size:200% 100%;animation:gradFlow 2s linear infinite}
+.cl-entry.current:hover{border-color:#16a34a;background:color-mix(in srgb,#16a34a 9%,var(--soft));animation:none}
+.cl-entry.current:hover::before{opacity:1}
+.cl-entry{transition:transform .28s var(--ease),box-shadow .28s,border-color .28s}
 .current-ver{background:color-mix(in srgb,#16a34a 18%,transparent);color:#16a34a}
 .cl-sec{--c:#16a34a;margin-top:8px;padding:8px 12px;border-radius:var(--r-ctl);border:1px solid color-mix(in srgb,var(--c) 32%,var(--line));background:color-mix(in srgb,var(--c) 7%,transparent)}
 .cl-sec.changed{--c:#2563eb}.cl-sec.fixed{--c:#ea580c}
