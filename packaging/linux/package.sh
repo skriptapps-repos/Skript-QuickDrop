@@ -53,7 +53,7 @@ Architecture: amd64
 Maintainer: Skript <noreply@skript-apps.vercel.app>
 Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1, libxdo3
 Recommends: zenity
-Homepage: https://skript-apps.vercel.app
+Homepage: https://web.skript-apps.workers.dev
 Description: Skript QuickDrop - transfert Wi-Fi direct PC <-> mobile
  Partage de fichiers, de dossiers et de texte entre l'ordinateur et le
  téléphone via un QR Code, sur le réseau local.

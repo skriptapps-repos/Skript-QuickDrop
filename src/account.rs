@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use std::{fs, path::Path, time::Duration};
 
-const SITE: &str = "https://skript-apps.vercel.app";
+const SITE: &str = "https://web.skript-apps.workers.dev";
 
 /// Ok(session) ou Err((session_refusée, message)).
 async fn call(path: &str, body: Value) -> Result<Value, (bool, String)> {

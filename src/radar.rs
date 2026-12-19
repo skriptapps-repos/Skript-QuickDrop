@@ -152,5 +152,6 @@ async fn save_online(State(state): State<Shared>, Query(q): Query<Query2>, body:
 
 /// Routes réservées à la fenêtre du PC : elles utilisent le compte connecté.
 pub fn desktop_routes() -> Router<Shared> {
-    Router::new().route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/save", post(save_online))
+    Router::new()
+        .route("/account", get(|| async { Html(include_str!("account.html")) })).route("/api/online", post(online)).route("/api/online/turn", get(turn)).route("/api/online/save", post(save_online))
 }

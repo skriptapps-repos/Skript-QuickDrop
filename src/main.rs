@@ -47,8 +47,8 @@ use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
 const VERSION: &str = "1.2.0";
 const PORT: u16 = 8420;
-const BUG_URL: &str = "https://skript-apps.vercel.app/bug?app=skript-quickdrop";
-const DOWNLOAD_URL: &str = "https://skript-apps.vercel.app/changelogs?app=skript-quickdrop";
+const BUG_URL: &str = "https://web.skript-apps.workers.dev/bug?app=skript-quickdrop";
+const DOWNLOAD_URL: &str = "https://web.skript-apps.workers.dev/changelogs?app=skript-quickdrop";
 const MAX_TEXT: usize = 5000;
 const MAX_UPLOAD: u64 = 10 * 1024 * 1024 * 1024;
 
@@ -783,7 +783,7 @@ async fn open_link(State(state): State<Shared>, Json(link): Json<OpenLink>) -> i
         "server" => server_url(&state),
         "bug" => BUG_URL.to_string(),
         "download" => DOWNLOAD_URL.to_string(),
-        "connect" => "https://skript-apps.vercel.app/connecter?app=skript-quickdrop".to_string(),
+        "connect" => "https://web.skript-apps.workers.dev/connecter?app=skript-quickdrop".to_string(),
         _ => return StatusCode::BAD_REQUEST,
     };
     match open::that_detached(url) {
@@ -1382,7 +1382,7 @@ function toast(message, type = 'info', onClick) {
 const newer = (a, b) => a.replace(/^v/i, '').localeCompare(b.replace(/^v/i, ''), undefined, { numeric: true }) > 0;
 async function checkUpdate(current) {
   try {
-    const { version } = await (await fetch('https://skript-apps.vercel.app/api/version/skript-quickdrop')).json();
+    const { version } = await (await fetch('https://web.skript-apps.workers.dev/api/version/skript-quickdrop')).json();
     if (version && newer(version, current)) toast(`Version ${version} disponible : cliquer pour la télécharger`, 'warning', () => post('/api/open-link', { target: 'download' }));
   } catch (_) { /* hors ligne : on réessaiera au prochain lancement */ }
 }
@@ -1465,8 +1465,7 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
   <div class="spacer"></div>
   <button class="btn" onclick="post('/api/open-folder')">📂 Dossier</button>
   <a class="btn" href="/radar">📡 Radar</a>
-  <button class="btn" id="adminBtn" hidden onclick="$('admin').classList.add('show')">🛡️ Admin</button>
-  <button class="btn" id="accountBtn" onclick="$('account').classList.add('show')">👤 Compte</button>
+  <a class="btn" id="accountBtn" href="/account">👤 Compte</a>
   <button class="btn" onclick="openNews()">✨ Nouveautés</button>
   <button class="btn" onclick="openSettings()">⚙️ Paramètres</button>
   <button class="btn" onclick="post('/api/open-link', { target: 'bug' })">🐞 Signaler un bug</button>
@@ -1504,23 +1503,6 @@ fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}
 </div></div>
 
 <div id="warnings"></div>
-<div class="overlay" id="admin"><div class="card modal">
-  <h3>🛡️ Avertissements <button class="btn" onclick="$('admin').classList.remove('show')">✕</button></h3>
-  <input type="text" id="wTitle" maxlength="120" placeholder="Titre"><textarea id="wDesc" maxlength="1000" rows="3" placeholder="Description"></textarea>
-  <p><select id="wLevel"><option value="medium">Moyen</option><option value="high">Élevé</option><option value="special">Spécial</option></select> Fin : <input type="datetime-local" id="wEnd"></p>
-  <button class="btn btn-primary" onclick="saveWarning()">Enregistrer</button><div id="wList"></div>
-</div></div>
-
-<div class="overlay" id="account"><div class="card modal">
-  <h3>👤 Compte Skript <button class="btn" onclick="$('account').classList.remove('show')">✕</button></h3>
-  <div id="accOut"><p>1. Ouvre le site et génère un code.</p>
-    <button class="btn" onclick="post('/api/open-link', { target: 'connect' })">🌐 Obtenir un code</button>
-    <p>2. Saisis-le ici.</p>
-    <div class="row"><input type="text" id="code" inputmode="numeric" maxlength="6" placeholder="123456" onkeydown="if(event.key==='Enter')signIn()"><button class="btn btn-primary" onclick="signIn()">Se connecter</button></div>
-  </div>
-  <div id="accIn" hidden><p>Connecté : <b id="accEmail"></b></p><button class="btn btn-danger" onclick="post('/api/logout')">Se déconnecter</button></div>
-</div></div>
-
 <div class="overlay" id="news"><div class="card modal">
   <h3>✨ Nouveautés <button class="btn" onclick="closeAll()">✕</button></h3><div class="modal-body" id="newsBody"></div>
 </div></div>
@@ -1534,47 +1516,23 @@ const LOGO = `<svg viewBox="0 0 512 512"><defs><linearGradient id="lg" x1="0" y1
 document.querySelectorAll('.logo,.splash-logo').forEach(e => e.innerHTML = LOGO);
 let state = null, pendingId = null, tab = 0, listKey = '';
 
-let editing = null;
 const colors = { medium: '#b45309', high: '#c62828', special: '#6d28d9' };
-function el(tag, text, onclick) { const e = document.createElement(tag); e.textContent = text; if (onclick) { e.onclick = onclick; e.className = 'btn'; } return e; }
 async function loadWarnings() {
   try {
     const res = await fetch('/api/warnings'); if (!res.ok) return;
     const d = await res.json(), now = new Date();
-    $('adminBtn').hidden = !d.admin;
     $('warnings').replaceChildren(...d.warnings.filter(w => new Date(w.starts_at) <= now && new Date(w.ends_at) > now).map(w => {
-      const box = el('div', ''); box.style.cssText = `margin:8px;padding:10px 14px;border-radius:12px;color:#fff;background:${colors[w.level]}`;
-      box.append(el('b', '⚠️ ' + w.title), el('div', w.description)); return box;
-    }));
-    $('wList').replaceChildren(...(d.admin ? d.warnings : []).map(w => {
-      const row = el('p', w.title + ' ');
-      row.append(el('button', 'Modifier', () => {
-        editing = w.id; $('wTitle').value = w.title; $('wDesc').value = w.description; $('wLevel').value = w.level;
-        const t = new Date(w.ends_at); $('wEnd').value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-      }), el('button', 'Supprimer', async () => { if ((await post('/api/warnings', { delete: w.id })).ok) loadWarnings(); }));
-      return row;
+      const box = document.createElement('div'); box.style.cssText = `margin:8px;padding:10px 14px;border-radius:12px;color:#fff;background:${colors[w.level]}`;
+      const b = document.createElement('b'), t = document.createElement('div'); b.textContent = '⚠️ ' + w.title; t.textContent = w.description; box.append(b, t); return box;
     }));
   } catch (_) { /* hors ligne */ }
-}
-async function saveWarning() {
-  if ($('wTitle').value.trim().length < 2 || !$('wEnd').value) return toast('Titre et date de fin obligatoires', 'error');
-  const res = await post('/api/warnings', { id: editing, title: $('wTitle').value.trim(), description: $('wDesc').value.trim(), level: $('wLevel').value, ends_at: new Date($('wEnd').value).toISOString() });
-  if (res.ok) { editing = null; $('wTitle').value = $('wDesc').value = $('wEnd').value = ''; toast('Avertissement enregistré', 'success'); loadWarnings(); }
 }
 loadWarnings();
 setInterval(loadWarnings, 600000);
 
-async function signIn() {
-  const res = await post('/api/login', { code: $('code').value });
-  if (res.ok) { $('code').value = ''; toast('Compte connecté', 'success'); loadWarnings(); }
-}
 
 function render() {
   const s = state.settings;
-  $('accOut').hidden = !!state.account;
-  $('accIn').hidden = !state.account;
-  $('accEmail').textContent = state.account || '';
-  $('accountBtn').textContent = state.account ? '👤 ' + state.account.split('@')[0] : '👤 Compte';
   applyUi(state.ui);
   if (state.os === 'macos') $('pcText').placeholder = "Lien ou texte pour le téléphone (ou ⌘V d'une image)";
   $('pcName').textContent = state.pc_name + ' • Prêt';

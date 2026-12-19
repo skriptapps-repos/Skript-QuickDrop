@@ -3,7 +3,7 @@
 ## 1.2.0
 
 ### Nouveautés
-- Connexion au compte Skript Apps avec un code à 6 chiffres
+- Espace Compte dédié : connexion par code à 6 chiffres, statistiques Internet, et panel d’avertissements visible uniquement des administrateurs
 - Radar : envoi de fichiers entre tous les appareils du réseau, avec accord du destinataire
 - Avertissements affichés dans l’application, gérés par les comptes Skript Admin depuis un panel intégré
 - Radar limité à 500 Mo par fichier

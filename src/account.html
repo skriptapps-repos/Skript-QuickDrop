@@ -1,0 +1,53 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Compte · Skript QuickDrop</title>
+<style>
+:root{color-scheme:light dark}body{margin:0 auto;max-width:640px;font:15px system-ui;padding:16px;background:Canvas;color:CanvasText}
+button,select,input,textarea{font:inherit;border-radius:12px;border:1px solid #8884;padding:10px 14px;background:Field;color:FieldText}input,textarea{width:100%;box-sizing:border-box;margin:4px 0}
+button{background:#7c4dff;color:#fff;border:0;font-weight:600;cursor:pointer}button.no{background:#c62828}
+.card{border:1px solid #8884;border-radius:16px;padding:14px 18px;margin:12px 0;animation:in .3s ease}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stats b{display:block;font-size:26px}[hidden]{display:none!important}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+</style>
+<p><a href="/desktop">← Retour à QuickDrop</a></p><h2>👤 Mon compte Skript</h2><p id="msg"></p>
+<div class="card" id="login" hidden><b>Connexion</b><p>1. Génère un code sur le site. 2. Saisis-le ici.</p>
+<button onclick="post('/api/open-link',{target:'connect'})">🌐 Obtenir un code</button><input id="code" inputmode="numeric" maxlength="6" placeholder="123456"><button onclick="signIn()">Se connecter</button></div>
+<div id="space" hidden><div class="card"><h3 id="name"></h3><p id="since"></p><button class="no" onclick="out()">Se déconnecter</button></div>
+<div class="card"><b>Statistiques Internet</b><div class="stats"><div><b id="sent">–</b>envoyés</div><div><b id="recv">–</b>reçus</div><div><b id="size">–</b>envoyés au total</div><div><b id="left">–</b>envois restants aujourd’hui</div></div>
+<p><small>Les transferts en local ne sont pas comptés.</small></p></div>
+<div class="card" id="admin" hidden><h3>🛡️ Avertissements QuickDrop</h3><input id="wTitle" maxlength="120" placeholder="Titre"><textarea id="wDesc" maxlength="1000" rows="3" placeholder="Description"></textarea>
+<p><select id="wLevel"><option value="medium">Moyen</option><option value="high">Élevé</option><option value="special">Spécial</option></select> Fin : <input type="datetime-local" id="wEnd" style="width:auto"></p>
+<button onclick="saveWarning()">Enregistrer</button><div id="wList"></div></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const say = t => $('msg').textContent = t;
+const size = n => n < 1e6 ? Math.ceil(n / 1e3) + ' Ko' : n < 1e9 ? (n / 1e6).toFixed(1) + ' Mo' : (n / 1e9).toFixed(2) + ' Go';
+let editing = null;
+async function load() {
+  const res = await post('/api/online', { action: 'stats' });
+  $('login').hidden = res.ok; $('space').hidden = !res.ok;
+  if (!res.ok) return say(await res.text());
+  say(''); const s = await res.json();
+  $('name').textContent = s.username || 'Compte Skript'; $('since').textContent = 'Membre depuis le ' + new Date(s.since).toLocaleDateString('fr-FR');
+  $('sent').textContent = s.sent; $('recv').textContent = s.received; $('size').textContent = size(s.bytes); $('left').textContent = Math.max(0, 3 - s.today) + ' / 3';
+  $('admin').hidden = !s.admin; if (s.admin) loadWarnings();
+}
+async function signIn() { const r = await post('/api/login', { code: $('code').value }); if (r.ok) { $('code').value = ''; load(); } else say(await r.text()); }
+async function out() { await post('/api/logout'); load(); }
+async function loadWarnings() {
+  const d = await (await fetch('/api/warnings')).json();
+  $('wList').replaceChildren(...d.warnings.map(w => {
+    const row = document.createElement('p'); row.append(w.title + ' ');
+    const edit = document.createElement('button'), del = document.createElement('button');
+    edit.textContent = 'Modifier'; del.textContent = 'Supprimer'; del.className = 'no';
+    edit.onclick = () => { editing = w.id; $('wTitle').value = w.title; $('wDesc').value = w.description; $('wLevel').value = w.level;
+      const t = new Date(w.ends_at); $('wEnd').value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    del.onclick = async () => { if ((await post('/api/warnings', { delete: w.id })).ok) loadWarnings(); };
+    row.append(edit, ' ', del); return row;
+  }));
+}
+async function saveWarning() {
+  if ($('wTitle').value.trim().length < 2 || !$('wEnd').value) return say('Titre et date de fin obligatoires');
+  const r = await post('/api/warnings', { id: editing, title: $('wTitle').value.trim(), description: $('wDesc').value.trim(), level: $('wLevel').value, ends_at: new Date($('wEnd').value).toISOString() });
+  if (r.ok) { editing = null; $('wTitle').value = $('wDesc').value = $('wEnd').value = ''; say('Avertissement enregistré'); loadWarnings(); } else say(await r.text());
+}
+load();
+</script>

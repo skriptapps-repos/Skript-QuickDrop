@@ -113,11 +113,14 @@ async function netSend() {
   try { const t = await net({ action: 'create', to: $('friend').value.trim(), name: file.name, size: file.size }); outgoing.set(t.id, file); }
   catch (e) { alert(e.message); }
 }
-async function connect(id) {
+async function connect(id, ui) {
   const res = await fetch('/api/online/turn?device=' + device);
   const ice = res.ok ? (await res.json()).iceServers : [{ urls: 'stun:stun.cloudflare.com:3478' }];
   const pc = new RTCPeerConnection({ iceServers: [ice].flat() });
   peers.set(id, pc);
+  const fail = () => { ui.s.className = ''; ui.s.textContent = '❌ Liaison directe impossible sur ce réseau (pare-feu, 4G…). Utilise le réseau local avec le QR Code.'; };
+  pc.onconnectionstatechange = () => pc.connectionState === 'failed' && fail();
+  setTimeout(() => !['connected', 'closed'].includes(pc.connectionState) && (fail(), pc.close()), 25000);
   return pc;
 }
 // Attend la fin de la collecte des adresses : un seul message à échanger dans chaque sens
@@ -127,7 +130,7 @@ async function describe(pc, desc) {
   return JSON.stringify(pc.localDescription);
 }
 async function offerFile(t, file, ui) {
-  const pc = await connect(t.id), ch = pc.createDataChannel('file');
+  const pc = await connect(t.id, ui), ch = pc.createDataChannel('file');
   ch.onopen = async () => {
     for (let at = 0; at < file.size; at += 65536) {
       while (ch.bufferedAmount > 4e6) await new Promise(r => setTimeout(r, 30));
@@ -139,7 +142,7 @@ async function offerFile(t, file, ui) {
   await net({ action: 'update', id: t.id, status: 'offered', offer: await describe(pc, await pc.createOffer()) });
 }
 async function answerFile(t, ui) {
-  const pc = await connect(t.id);
+  const pc = await connect(t.id, ui);
   pc.ondatachannel = ({ channel }) => {
     const parts = []; let got = 0, saved = false;
     channel.binaryType = 'arraybuffer';
